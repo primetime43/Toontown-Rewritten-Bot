@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 using ToonTown_Rewritten_Bot;
+using ToonTown_Rewritten_Bot.Services;
 using ToonTown_Rewritten_Bot.Services.FishingLocationsWalking;
 using ToonTown_Rewritten_Bot.Utilities;
 
@@ -24,7 +25,7 @@ internal static class AutomationUiChecks
         Check(!FishingStrategyBase.IsPaused, "Idle bot does not toggle fishing pause");
 
         Field("Dev").Enabled = false;
-        var activity = (IDisposable)Call("TryBeginAutomation", "Fishing");
+        var activity = (IDisposable)Call("TryBeginAutomation", "Fishing", null);
         try
         {
             Check(!Field("backgroundModeCheckBox").Enabled && !Field("customBackgroundMode").Enabled,
@@ -46,7 +47,32 @@ internal static class AutomationUiChecks
         Check(Field("backgroundModeCheckBox").Enabled && Field("customBackgroundMode").Enabled && Field("Settings").Enabled,
             "Cleanup restores background-mode controls and settings");
         Check(!Field("Dev").Enabled, "Cleanup preserves controls that were already disabled");
-        Console.WriteLine("10 automation UI checks passed.");
+
+        var backgroundMode = (CheckBox)Field("backgroundModeCheckBox");
+        backgroundMode.Checked = true;
+        try
+        {
+            var plantingBackgroundMode = (CheckBox)Field("plantingBackgroundModeCheckBox");
+            using (var gardening = (IDisposable)Call("TryBeginAutomation", "Planting", plantingBackgroundMode.Checked))
+            {
+                Check(!CoreFunctionality.UseBackgroundInput && backgroundMode.Checked,
+                    "Gardening temporarily uses foreground input while Fishing Background Mode is checked");
+            }
+            Check(CoreFunctionality.UseBackgroundInput && backgroundMode.Checked,
+                "Ending gardening restores Fishing Background Mode");
+
+            backgroundMode.Checked = false;
+            plantingBackgroundMode.Checked = true;
+            using (var gardening = (IDisposable)Call("TryBeginAutomation", "Planting", plantingBackgroundMode.Checked))
+            {
+                Check(CoreFunctionality.UseBackgroundInput && !backgroundMode.Checked && !plantingBackgroundMode.Enabled,
+                    "Planting can enable and lock its own Background Mode while fishing uses foreground input");
+            }
+            Check(!CoreFunctionality.UseBackgroundInput && plantingBackgroundMode.Enabled,
+                "Ending background planting restores the previous input mode and unlocks the setting");
+        }
+        finally { backgroundMode.Checked = false; }
+        Console.WriteLine("14 automation UI checks passed.");
     }
 
     private static void Check(bool ok, string name)

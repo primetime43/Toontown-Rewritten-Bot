@@ -48,6 +48,9 @@
     <Compile Update="Views\FishingOverlayForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Update="Views\FishingRouteBuilderForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Update="Views\GameControlsForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -69,6 +72,9 @@
     <Compile Update="Views\LogViewerForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Update="Views\MainForm.ActivityLayouts.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Update="Views\MainForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -87,16 +93,34 @@
     <Compile Update="Views\MainForm.Fishing.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Update="Views\MainForm.FishingLayout.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Views\MainForm.GameProfile.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Update="Views\MainForm.Gardening.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Update="Views\MainForm.GardeningLayout.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Update="Views\MainForm.Golf.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Views\MainForm.HomeLayout.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Views\MainForm.LayoutHelpers.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="Views\MainForm.Misc.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="Views\MainForm.Settings.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Views\MainForm.SettingsLayout.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="Views\PondColorCalibrationForm.cs">

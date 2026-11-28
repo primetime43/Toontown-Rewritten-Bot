@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using ToonTown_Rewritten_Bot.Services;
@@ -64,6 +66,7 @@ internal static class BackgroundFishingChecks
                     Check(CoreFunctionality.UseBackgroundInput == background, "Cancelled sell trip preserves mode");
                 }
             }
+            CheckPlantingClick();
             Check(GetForegroundWindow() == foreground, "Background messages and sell trips do not change foreground window");
             Console.WriteLine($"Passed {passed} background fishing checks. Live game movement still requires verification.");
         }
@@ -71,6 +74,33 @@ internal static class BackgroundFishingChecks
     }
 
     private static Task RunTrip(Func<Task> trip) => (Task)SellTrip.Invoke(null, new object[] { trip });
+
+    private static void CheckPlantingClick()
+    {
+        using var receiver = new KeyReceiver { Text = "Toontown Rewritten" };
+        IntPtr receiverWindow = receiver.Handle;
+        if (CoreFunctionality.FindToontownWindow() != receiverWindow)
+            throw new InvalidOperationException("Close Toontown before running the background click test.");
+
+        var target = receiver.PointToScreen(new Point(64, 90));
+        var cursor = Cursor.Position;
+        CoreFunctionality.UseBackgroundInput = true;
+        var click = typeof(Gardening).GetMethod("ClickPlantingButtonAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        SynchronizationContext previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            ((Task)click.Invoke(null, new object[] { target.X, target.Y, CancellationToken.None })).GetAwaiter().GetResult();
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
+        Application.DoEvents();
+        Check(receiver.ReceivedMouse.Count == 3 && receiver.ReceivedMouse[0].Message == 0x200 &&
+            receiver.ReceivedMouse[1].Message == 0x201 && receiver.ReceivedMouse[2].Message == 0x202,
+            "Planting posts move, press, and release to an unfocused window");
+        Check(receiver.ReceivedMouse.TrueForAll(e => e.Point == new Point(64, 90)) && Cursor.Position == cursor,
+            "Planting delivers client coordinates without moving the real cursor");
+    }
+
     private static void Check(bool condition, string name)
     {
         if (!condition) throw new Exception(name);
@@ -81,11 +111,18 @@ internal static class BackgroundFishingChecks
     private sealed class KeyReceiver : Form
     {
         public readonly List<(int Message, int Key, uint Data)> ReceivedKeys = new();
+        public readonly List<(int Message, Point Point)> ReceivedMouse = new();
         protected override void WndProc(ref Message message)
         {
             if (message.Msg is 0x100 or 0x101)
             {
                 ReceivedKeys.Add((message.Msg, (int)message.WParam, unchecked((uint)message.LParam.ToInt64())));
+                return;
+            }
+            if (message.Msg is 0x200 or 0x201 or 0x202)
+            {
+                int point = unchecked((int)message.LParam.ToInt64());
+                ReceivedMouse.Add((message.Msg, new Point((short)point, (short)(point >> 16))));
                 return;
             }
             base.WndProc(ref message);

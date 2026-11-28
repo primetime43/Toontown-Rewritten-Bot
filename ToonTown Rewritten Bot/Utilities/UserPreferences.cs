@@ -9,15 +9,15 @@ namespace ToonTown_Rewritten_Bot.Utilities
     /// </summary>
     public class UserPreferences
     {
-        private static readonly string PreferencesFilePath;
+        private const string PreferencesFileName = "user_preferences.json";
+        internal static string PreferencesFilePath => GetPreferencesFilePath(GameProfile.Current,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
         private static UserPreferences _instance;
         private static readonly object _lock = new object();
 
-        static UserPreferences()
-        {
-            string exePath = AppPaths.GameDataDirectory;
-            PreferencesFilePath = Path.Combine(exePath, "user_preferences.json");
-        }
+        internal static string GetPreferencesFilePath(GameKind game, string localAppData) => Path.Combine(
+            GameProfile.GetDataDirectory(game, Path.Combine(localAppData, "Toontown-Rewritten-Bot")),
+            PreferencesFileName);
 
         /// <summary>
         /// Gets the singleton instance of UserPreferences.
@@ -32,7 +32,7 @@ namespace ToonTown_Rewritten_Bot.Utilities
                     {
                         if (_instance == null)
                         {
-                            _instance = Load();
+                            _instance = Load(PreferencesFilePath, Path.Combine(AppPaths.GameDataDirectory, PreferencesFileName));
                         }
                     }
                 }
@@ -77,6 +77,7 @@ namespace ToonTown_Rewritten_Bot.Utilities
         public int TrainingCycles { get; set; } = 1;
 
         // Gardening preferences
+        public bool PlantingBackgroundMode { get; set; } = false;
         public int WaterPlantCount { get; set; } = 2;
         public string FlowerBeanAmount { get; set; } = "";
         public string SelectedFlower { get; set; } = "";
@@ -102,42 +103,72 @@ namespace ToonTown_Rewritten_Bot.Utilities
         /// <summary>
         /// Saves current preferences to file.
         /// </summary>
-        public void Save()
+        public bool Save() => Save(PreferencesFilePath);
+
+        private bool Save(string path)
         {
             try
             {
                 string json = JsonConvert.SerializeObject(this, Formatting.Indented);
-                File.WriteAllText(PreferencesFilePath, json);
+                WritePreferences(path, json, overwrite: true);
+                return true;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[UserPreferences] Failed to save: {ex.Message}");
+                Logger.Error("Settings", $"Could not save preferences to '{path}': {ex.Message}");
+                return false;
             }
         }
 
         /// <summary>
         /// Loads preferences from file or creates new default preferences.
         /// </summary>
-        private static UserPreferences Load()
+        private static UserPreferences Load(string path, string legacyPath)
         {
+            string sourcePath = path;
             try
             {
-                if (File.Exists(PreferencesFilePath))
+                if (!File.Exists(path)) sourcePath = legacyPath;
+                if (!File.Exists(sourcePath)) return new UserPreferences();
+
+                string json = File.ReadAllText(sourcePath);
+                var prefs = JsonConvert.DeserializeObject<UserPreferences>(json)
+                    ?? throw new JsonSerializationException("The preferences file is empty.");
+                if (sourcePath == path) return prefs;
+
+                try { WritePreferences(path, json, overwrite: false); }
+                catch (IOException) when (File.Exists(path))
                 {
-                    string json = File.ReadAllText(PreferencesFilePath);
-                    var prefs = JsonConvert.DeserializeObject<UserPreferences>(json);
-                    if (prefs != null)
-                    {
-                        return prefs;
-                    }
+                    // Another instance created the shared settings while this one was importing.
+                    return Load(path, path);
                 }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Logger.Warning("Settings", $"Could not migrate preferences to '{path}': {ex.Message}");
+                }
+                return prefs;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[UserPreferences] Failed to load: {ex.Message}");
+                Logger.Error("Settings", $"Could not load preferences from '{sourcePath}': {ex.Message}");
             }
 
             return new UserPreferences();
+        }
+
+        private static void WritePreferences(string path, string json, bool overwrite)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temporaryFile = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(temporaryFile, json);
+                File.Move(temporaryFile, path, overwrite);
+            }
+            finally
+            {
+                File.Delete(temporaryFile);
+            }
         }
 
         /// <summary>
@@ -178,6 +209,7 @@ namespace ToonTown_Rewritten_Bot.Utilities
             DoodleBackgroundMode = false;
             TrainingCycles = 1;
 
+            PlantingBackgroundMode = false;
             WaterPlantCount = 2;
             FlowerBeanAmount = "";
             SelectedFlower = "";

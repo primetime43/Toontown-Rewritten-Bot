@@ -24,17 +24,19 @@ namespace ToonTown_Rewritten_Bot
         private GlobalKeyboardHook _globalKeyboardHook;
         private readonly AutomationSessionGate _automationSessions = new();
 
-        private IDisposable TryBeginAutomation(string name)
+        private IDisposable TryBeginAutomation(string name, bool? backgroundInput = null)
         {
-            var lockedControls = new Control[] { Settings, Dev, backgroundModeCheckBox, customBackgroundMode,
+            var lockedControls = new Control[] { Settings, Dev, backgroundModeCheckBox, customBackgroundMode, plantingBackgroundModeCheckBox,
                 editScanAreaBtn, calibrateColorsBtn, createCustomFishingActionsBtn, wizardCustomFishingBtn,
                 createCustomGolfActionsBtn, wizardCustomGolfBtn, wizardCustomGardeningBtn,
                 editCustomGardeningBtn, calibrateGardeningBtn }
                 .Concat(Controls.Find("customScanAreaButton", true))
                 .Concat(Controls.Find("customPondColorsButton", true))
                 .ToDictionary(control => control, control => control.Enabled);
+            bool previousBackgroundInput = CoreFunctionality.UseBackgroundInput;
             var session = _automationSessions.TryEnter(name, () =>
             {
+                if (backgroundInput.HasValue) CoreFunctionality.UseBackgroundInput = previousBackgroundInput;
                 foreach (var entry in lockedControls) entry.Key.Enabled = entry.Value;
                 UpdateGardeningControls();
             });
@@ -44,6 +46,7 @@ namespace ToonTown_Rewritten_Bot
                     "Activity in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return null;
             }
+            if (backgroundInput.HasValue) CoreFunctionality.UseBackgroundInput = backgroundInput.Value;
             foreach (var control in lockedControls.Keys) control.Enabled = false;
             return session;
         }
@@ -191,6 +194,7 @@ namespace ToonTown_Rewritten_Bot
             numericUpDownMaxTricks.Value = Math.Max(numericUpDownMaxTricks.Minimum, Math.Min(numericUpDownMaxTricks.Maximum, prefs.TrainingCycles));
 
             // Gardening preferences
+            plantingBackgroundModeCheckBox.Checked = prefs.PlantingBackgroundMode;
             waterPlantNumericUpDown.Value = Math.Max(waterPlantNumericUpDown.Minimum, Math.Min(waterPlantNumericUpDown.Maximum, prefs.WaterPlantCount));
             if (!string.IsNullOrEmpty(prefs.FlowerBeanAmount))
             {
@@ -258,7 +262,7 @@ namespace ToonTown_Rewritten_Bot
         /// <summary>
         /// Saves current UI values to user preferences.
         /// </summary>
-        private void SaveUserPreferences()
+        private bool SaveUserPreferences()
         {
             var prefs = UserPreferences.Instance;
 
@@ -301,6 +305,7 @@ namespace ToonTown_Rewritten_Bot
             prefs.TrainingCycles = (int)numericUpDownMaxTricks.Value;
 
             // Gardening preferences
+            prefs.PlantingBackgroundMode = plantingBackgroundModeCheckBox.Checked;
             prefs.WaterPlantCount = (int)waterPlantNumericUpDown.Value;
             prefs.FlowerBeanAmount = beanCountComboBox.SelectedItem?.ToString() ?? "";
             prefs.SelectedFlower = flowerComboBox.SelectedItem?.ToString() ?? "";
@@ -316,7 +321,7 @@ namespace ToonTown_Rewritten_Bot
             // Global stop/pause hotkeys — persist the current bindings.
             Models.Hotkeys.SaveTo(prefs);
 
-            prefs.Save();
+            return prefs.Save();
         }
 
         /// <summary>

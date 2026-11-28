@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using ToonTown_Rewritten_Bot.Models;
 using static ToonTown_Rewritten_Bot.Models.Coordinates;
@@ -207,6 +208,27 @@ namespace ToonTown_Rewritten_Bot.Services
             SetForegroundWindow(hwnd);
         }
 
+        internal static async Task EnsureGameWindowFocusedAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var gameWindow = FindToontownWindow();
+            if (gameWindow == IntPtr.Zero)
+                throw new InvalidOperationException(GameWindowNotFoundMessage);
+            if (GetForegroundWindow() == gameWindow) return;
+
+            FocusTTRWindow();
+            // The window belongs to another process, so activation can finish after the request returns.
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                await Task.Delay(50, cancellationToken);
+                if (GetForegroundWindow() == gameWindow) return;
+            }
+
+            var message = $"Could not focus {GameProfile.DisplayName}. Bring the game to the foreground and try again.";
+            Logger.Warning("Input", message);
+            throw new InvalidOperationException(message);
+        }
+
         internal static void RestoreGameWindowIfMinimized(IntPtr hwnd)
         {
             if (IsIconic(hwnd))
@@ -287,6 +309,9 @@ namespace ToonTown_Rewritten_Bot.Services
 
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
 
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);

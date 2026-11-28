@@ -35,7 +35,7 @@ internal static class Program
                 return 0;
             }
             if (args.Contains("--live-clash-window")) return GameProfileChecks.CheckLiveClashWindow();
-            if (args.Contains("--profile-probe")) return GameProfileChecks.Probe(args.Last());
+            if (args.Contains("--profile-probe")) return GameProfileChecks.Probe(args[^2], args[^1]);
             GameProfileChecks.Run();
             if (args.Contains("--profiles-only")) return 0;
             WindowedModeChecks.Run();
