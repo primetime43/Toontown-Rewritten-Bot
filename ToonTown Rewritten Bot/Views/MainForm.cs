@@ -262,7 +262,7 @@ namespace ToonTown_Rewritten_Bot
         /// <summary>
         /// Saves current UI values to user preferences.
         /// </summary>
-        private void SaveUserPreferences()
+        private bool SaveUserPreferences()
         {
             var prefs = UserPreferences.Instance;
 
@@ -321,7 +321,7 @@ namespace ToonTown_Rewritten_Bot
             // Global stop/pause hotkeys — persist the current bindings.
             Models.Hotkeys.SaveTo(prefs);
 
-            prefs.Save();
+            return prefs.Save();
         }
 
         /// <summary>

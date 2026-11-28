@@ -23,7 +23,12 @@ namespace ToonTown_Rewritten_Bot
         /// </summary>
         private void btnSavePreferencesNow_Click(object sender, EventArgs e)
         {
-            SaveUserPreferences();
+            if (!SaveUserPreferences())
+            {
+                MessageBox.Show($"Could not save preferences to {UserPreferences.PreferencesFilePath}.", "Save Failed",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
             RefreshPreferencesDisplay();
             MessageBox.Show("Preferences saved successfully!", "Saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -33,9 +38,7 @@ namespace ToonTown_Rewritten_Bot
         /// </summary>
         private void btnOpenPreferencesFile_Click(object sender, EventArgs e)
         {
-            string filePath = Path.Combine(
-                AppPaths.GameDataDirectory,
-                "user_preferences.json");
+            string filePath = UserPreferences.PreferencesFilePath;
 
             if (!File.Exists(filePath))
             {

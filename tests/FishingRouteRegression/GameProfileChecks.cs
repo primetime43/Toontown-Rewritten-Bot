@@ -20,11 +20,14 @@ internal static class GameProfileChecks
     private static readonly Type Profile = typeof(MainForm).Assembly.GetType("ToonTown_Rewritten_Bot.Utilities.GameProfile");
     private static readonly Type Kind = typeof(MainForm).Assembly.GetType("ToonTown_Rewritten_Bot.Utilities.GameKind");
     private static readonly Type Paths = typeof(MainForm).Assembly.GetType("ToonTown_Rewritten_Bot.Utilities.AppPaths");
+    private static readonly MethodInfo LoadPreferences = typeof(UserPreferences).GetMethod("Load", Static);
+    private static readonly MethodInfo SavePreferences = typeof(UserPreferences).GetMethod("Save", Private, null, new[] { typeof(string) }, null);
     private static int passed;
 
     public static void Run()
     {
         string root = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        string localAppData = Path.Combine(root, "Test LocalAppData", Guid.NewGuid().ToString("N"));
         string selection = Path.Combine(root, "game_selection.json");
         var backup = new Dictionary<string, byte[]>();
         void Write(string path, string text)
@@ -50,17 +53,21 @@ internal static class GameProfileChecks
                 };
                 start.ArgumentList.Add("--profile-probe");
                 start.ArgumentList.Add(game);
+                start.ArgumentList.Add(localAppData);
+                string sharedFile = PreferencesPath(game, localAppData);
+                backup.Add(sharedFile, null);
                 using var child = Process.Start(start);
                 var output = child.StandardOutput.ReadToEndAsync();
                 var errors = child.StandardError.ReadToEndAsync();
                 if (!child.WaitForExit(45000)) { child.Kill(); throw new Exception("Profile regression timed out"); }
                 Console.Write(output.GetAwaiter().GetResult());
                 if (child.ExitCode != 0) throw new Exception(errors.GetAwaiter().GetResult());
-                Check((int)JObject.Parse(File.ReadAllText(Prefs(game)))["NumberOfCasts"] == 19,
-                    game + " saves preferences to its own file");
+                Check((int)JObject.Parse(File.ReadAllText(sharedFile))["NumberOfCasts"] == 19,
+                    game + " saves preferences to its own shared file");
+                Check((int)JObject.Parse(File.ReadAllText(Prefs(game)))["NumberOfCasts"] == (game == "CorporateClash" ? 13 : 7),
+                    game + " leaves its legacy file intact");
                 if (game == "CorporateClash")
-                    Check((int)JObject.Parse(File.ReadAllText(Prefs("Rewritten")))["NumberOfCasts"] == 7,
-                        "Saving Clash preferences leaves Rewritten untouched");
+                    Check(!File.Exists(PreferencesPath("Rewritten", localAppData)), "Saving Clash preferences leaves Rewritten untouched");
             }
             string invalidSelection = Path.Combine(root, "invalid-profile-selection.json");
             Write(invalidSelection, "\"unsupported\"");
@@ -76,7 +83,7 @@ internal static class GameProfileChecks
         Console.WriteLine($"{passed} cross-profile checks passed.");
     }
 
-    public static int Probe(string game)
+    public static int Probe(string game, string localAppData)
     {
         bool clash = game == "CorporateClash";
         object kind = Enum.Parse(Kind, game);
@@ -85,8 +92,12 @@ internal static class GameProfileChecks
         Check(Profile.GetProperty("Current").GetValue(null).ToString() == game, "Startup selects " + game);
         Check(Path.GetFullPath((string)Paths.GetProperty("GameDataDirectory").GetValue(null)).TrimEnd(Path.DirectorySeparatorChar) == data,
             game + " uses the expected data directory");
-        Check(UserPreferences.Instance.NumberOfCasts == (clash ? 13 : 7), game + " loads only its own preferences");
-        Check(UserPreferences.Instance.ControlForward == (clash ? "I" : "W"), game + " loads its own control bindings");
+        string sharedFile = PreferencesPath(game, localAppData);
+        string legacyFile = Path.Combine(data, "user_preferences.json");
+        var prefs = ReadPreferences(sharedFile, legacyFile);
+        Check(File.ReadAllText(sharedFile) == File.ReadAllText(legacyFile), game + " imports its legacy preferences unchanged");
+        Check(prefs.NumberOfCasts == (clash ? 13 : 7), game + " loads only its own preferences");
+        Check(prefs.ControlForward == (clash ? "I" : "W"), game + " loads its own control bindings");
         Check(CoordinatesManager.GetCoordinatesFilePath() == Path.Combine(data, "UIElementCoordinates.json"), game + " isolates manual coordinates");
         Check(CustomFishingActionFileManager.GetCustomActionsFolder() == Path.Combine(data, "Custom Fishing Actions"), game + " isolates fishing routes");
         Check((string)CoreFunctionality.ManageCustomActionsFolder("Fishing", false) == CustomFishingActionFileManager.GetCustomActionsFolder(),
@@ -156,8 +167,12 @@ internal static class GameProfileChecks
             form.DrawToBitmap(image, new Rectangle(Point.Empty, form.Size));
             image.Save(Path.Combine(root, game + "-settings.png"));
         }
-        UserPreferences.Instance.NumberOfCasts = 19;
-        UserPreferences.Instance.Save();
+        prefs.NumberOfCasts = 19;
+        Check((bool)SavePreferences.Invoke(prefs, new object[] { sharedFile }), game + " saves updated settings");
+        Check(ReadPreferences(sharedFile, legacyFile).NumberOfCasts == 19, "Shared preferences take precedence over the old copy");
+        string upgradedLegacyFile = Path.Combine(root, "New Bot Version", "user_preferences.json");
+        Check(ReadPreferences(sharedFile, upgradedLegacyFile).NumberOfCasts == 19,
+            "A version in a different folder loads the saved settings without a legacy file");
         Profile.GetMethod("SaveSelection", Static).Invoke(null, new[] { Enum.Parse(Kind, clash ? "Rewritten" : "CorporateClash") });
         Check(Profile.GetProperty("Current").GetValue(null).ToString() == game, "Changing the next game cannot switch a running session");
         Console.WriteLine($"{passed} {game} profile checks passed.");
@@ -184,6 +199,12 @@ internal static class GameProfileChecks
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
     private static string DataDirectory(string game, string root) => game == "CorporateClash" ? Path.Combine(root, "Profiles", "CorporateClash") : root;
+    private static string PreferencesPath(string game, string localAppData) => (string)typeof(UserPreferences)
+        .GetMethod("GetPreferencesFilePath", Static).Invoke(null, new[] { Enum.Parse(Kind, game), localAppData });
+
+    private static UserPreferences ReadPreferences(string path, string legacyPath) =>
+        (UserPreferences)LoadPreferences.Invoke(null, new object[] { path, legacyPath });
+
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new Exception(message);
