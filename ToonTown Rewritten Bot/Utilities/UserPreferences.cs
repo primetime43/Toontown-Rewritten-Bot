@@ -77,6 +77,7 @@ namespace ToonTown_Rewritten_Bot.Utilities
         public int TrainingCycles { get; set; } = 1;
 
         // Gardening preferences
+        public bool PlantingBackgroundMode { get; set; } = false;
         public int WaterPlantCount { get; set; } = 2;
         public string FlowerBeanAmount { get; set; } = "";
         public string SelectedFlower { get; set; } = "";
@@ -178,6 +179,7 @@ namespace ToonTown_Rewritten_Bot.Utilities
             DoodleBackgroundMode = false;
             TrainingCycles = 1;
 
+            PlantingBackgroundMode = false;
             WaterPlantCount = 2;
             FlowerBeanAmount = "";
             SelectedFlower = "";

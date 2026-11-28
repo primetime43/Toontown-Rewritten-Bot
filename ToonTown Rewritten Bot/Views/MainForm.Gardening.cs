@@ -109,7 +109,7 @@ namespace ToonTown_Rewritten_Bot
 
         private async void plantFlowerBtn_Click(object sender, EventArgs e)
         {
-            using var activity = TryBeginAutomation("Planting");
+            using var activity = TryBeginAutomation("Planting", backgroundInput: plantingBackgroundModeCheckBox.Checked);
             if (activity == null) return;
             if (_gardeningTaskActive) return;
             string selectedFlower = flowerComboBox.SelectedItem?.ToString();
@@ -181,7 +181,7 @@ namespace ToonTown_Rewritten_Bot
 
         private async void waterPlantBtn_Click(object sender, EventArgs e)
         {
-            using var activity = TryBeginAutomation("Watering");
+            using var activity = TryBeginAutomation("Watering", backgroundInput: false);
             if (activity == null) return;
             if (_gardeningTaskActive || waterPlantNumericUpDown.Value == 0) return;
             SetGardeningTaskActive(true);
@@ -213,7 +213,7 @@ namespace ToonTown_Rewritten_Bot
 
         private async void removePlantBtn_Click(object sender, EventArgs e)
         {
-            using var activity = TryBeginAutomation("Removing a plant");
+            using var activity = TryBeginAutomation("Removing a plant", backgroundInput: false);
             if (activity == null) return;
             if (_gardeningTaskActive) return;
             SetGardeningTaskActive(true);
@@ -292,7 +292,7 @@ namespace ToonTown_Rewritten_Bot
 
         private async void startCustomGardeningBtn_Click(object sender, EventArgs e)
         {
-            using var activity = TryBeginAutomation("Gardening routine");
+            using var activity = TryBeginAutomation("Gardening routine", backgroundInput: false);
             if (activity == null) return;
             if (_gardeningTaskActive) return;
             string selectedFileName = customGardeningFilesComboBox.SelectedItem?.ToString();
@@ -327,7 +327,7 @@ namespace ToonTown_Rewritten_Bot
                     _cancellationTokenSource = new CancellationTokenSource();
                 }
 
-                CoreFunctionality.FocusTTRWindow();
+                await CoreFunctionality.EnsureGameWindowFocusedAsync(_cancellationTokenSource.Token);
                 await Task.Delay(1000, _cancellationTokenSource.Token);
 
                 foreach (var action in result.File.Actions)

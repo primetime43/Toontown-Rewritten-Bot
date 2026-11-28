@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using ToonTown_Rewritten_Bot.Models;
 using ToonTown_Rewritten_Bot.Utilities;
 using ToonTown_Rewritten_Bot.Views;
 using static ToonTown_Rewritten_Bot.Models.Coordinates;
@@ -10,6 +11,7 @@ namespace ToonTown_Rewritten_Bot.Services
 {
     public class Gardening : CoreFunctionality
     {
+        private const int BackgroundMouseSettleMs = 300;
         private static GardeningOverlayForm _overlay;
 
         public static async Task PlantFlowerAsync(string flowerCombo, string flowerName, int waterCount, CancellationToken cancellationToken)
@@ -24,29 +26,28 @@ namespace ToonTown_Rewritten_Bot.Services
 
             try
             {
-                ShowOverlay();
+                if (!UseBackgroundInput) ShowOverlay();
                 InvokeOverlay(() =>
                 {
                     _overlay?.SetFlowerInfo(flowerName, flowerCombo);
                     _overlay?.SetStatus("Running");
                 });
 
-                // Check if game window is available and focus it
-                if (!EnsureGameWindowReadyWithMessage())
-                {
-                    CloseOverlay();
-                    return;
-                }
-                FocusTTRWindow();
+                EnsureGameWindowReady();
+                if (UseBackgroundInput)
+                    GameInputAccess.EnsureAllowed(FindToontownWindow());
+                else
+                    await EnsureGameWindowFocusedAsync(cancellationToken);
+                Logger.Info("Gardening", $"Planting '{flowerName}'; background={UseBackgroundInput}.");
 
                 string firstBeanName = GardeningOverlayForm.GetBeanName(flowerCombo[0]);
                 InvokeOverlay(() => _overlay?.UpdateAction("Opening planting menu", $"Selecting {firstBeanName} Bean", 0, totalSteps, 2000));
                 await Task.Delay(2000, cancellationToken);
 
-                // Hide overlay so template capture prompts can show if needed
-                var (x, y) = await FindElementWithOverlayPause(GardeningCoordinatesEnum.PlantFlowerButton);
-                MoveCursor(x, y);
-                DoMouseClick();
+                var (x, y) = await FindPlantingButtonAsync(GardeningCoordinatesEnum.PlantFlowerButton, cancellationToken);
+                // Verify focus again after detection, which can open a template dialog.
+                if (!UseBackgroundInput) await EnsureGameWindowFocusedAsync(cancellationToken);
+                await ClickPlantingButtonAsync(x, y, cancellationToken);
 
                 InvokeOverlay(() => _overlay?.UpdateAction("Waiting for planting UI", $"Selecting {firstBeanName} Bean", 0, totalSteps, 2000));
                 await Task.Delay(2000, cancellationToken);
@@ -84,9 +85,8 @@ namespace ToonTown_Rewritten_Bot.Services
                     _overlay?.UpdateAction("Clicking Plant", "Waiting for confirmation", plantStep, totalSteps, 8000);
                 });
 
-                var (px, py) = await FindElementWithOverlayPause(GardeningCoordinatesEnum.BluePlantButton);
-                MoveCursor(px, py);
-                DoMouseClick();
+                var (px, py) = await FindPlantingButtonAsync(GardeningCoordinatesEnum.BluePlantButton, cancellationToken);
+                await ClickPlantingButtonAsync(px, py, cancellationToken);
                 await Task.Delay(8000, cancellationToken);
 
                 // OK button
@@ -95,15 +95,14 @@ namespace ToonTown_Rewritten_Bot.Services
                 string okNextText = waterCount > 0 ? $"Watering (1/{waterCount})" : "Done";
                 InvokeOverlay(() => _overlay?.UpdateAction("Confirming plant", okNextText, okStep, totalSteps, 2000));
 
-                var (ox, oy) = await FindElementWithOverlayPause(GardeningCoordinatesEnum.BlueOkButton);
-                MoveCursor(ox, oy);
-                DoMouseClick();
+                var (ox, oy) = await FindPlantingButtonAsync(GardeningCoordinatesEnum.BlueOkButton, cancellationToken);
+                await ClickPlantingButtonAsync(ox, oy, cancellationToken);
                 await Task.Delay(2000, cancellationToken);
 
                 // Watering — skip the button lookup entirely if the user chose 0 waters
                 if (waterCount > 0)
                 {
-                    var (wx, wy) = await FindElementWithOverlayPause(GardeningCoordinatesEnum.WateringCanButton);
+                    var (wx, wy) = await FindPlantingButtonAsync(GardeningCoordinatesEnum.WateringCanButton, cancellationToken);
                     for (int i = 0; i < waterCount; i++)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -116,8 +115,7 @@ namespace ToonTown_Rewritten_Bot.Services
                         int waterStep = step;
                         InvokeOverlay(() => _overlay?.UpdateAction($"Watering ({waterNum}/{waterCount})", nextWaterText, waterStep, totalSteps, 4000));
 
-                        MoveCursor(wx, wy);
-                        DoMouseClick();
+                        await ClickPlantingButtonAsync(wx, wy, cancellationToken);
                         await Task.Delay(4000, cancellationToken);
                     }
                 }
@@ -133,21 +131,44 @@ namespace ToonTown_Rewritten_Bot.Services
             }
         }
 
-        /// <summary>
-        /// Temporarily hides the overlay before image recognition so template capture
-        /// prompts can display on top. Re-shows the overlay afterward.
-        /// </summary>
-        private static async Task<(int x, int y)> FindElementWithOverlayPause(GardeningCoordinatesEnum element)
+        private static async Task<(int x, int y)> FindPlantingButtonAsync(GardeningCoordinatesEnum element, CancellationToken cancellationToken)
         {
+            if (UseBackgroundInput)
+            {
+                string name = CoordinateActions.GetDescription(((int)element).ToString());
+                var gameArea = GetGameWindowRect();
+                var bounds = await UIElementManager.Instance.FindElementBoundsAsync(name, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (bounds is not { } match)
+                    throw new InvalidOperationException($"Could not see '{name}' in the game window. Check the planting step and its template before retrying.");
+                if (gameArea != GetGameWindowRect())
+                    throw new InvalidOperationException("The game window moved or resized during planting. Try again once it has settled.");
+
+                return (gameArea.X + match.X + match.Width / 2, gameArea.Y + match.Y + match.Height / 2);
+            }
+
+            // Keep the foreground overlay clear of template capture prompts.
             HideOverlay();
             try
             {
-                return await CoordinatesManager.GetCoordsWithImageRecAsync(element);
+                var coordinates = await CoordinatesManager.GetCoordsWithImageRecAsync(element);
+                // A template capture prompt can move focus back to the bot.
+                FocusTTRWindow();
+                return coordinates;
             }
             finally
             {
                 ShowOverlay();
             }
+        }
+
+        private static async Task ClickPlantingButtonAsync(int x, int y, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            MoveCursor(x, y);
+            // Let the unfocused game process the posted cursor move before pressing the button.
+            if (UseBackgroundInput) await Task.Delay(BackgroundMouseSettleMs, cancellationToken);
+            DoMouseClick();
         }
 
         private static async Task SelectBeanAsync(char beanType, CancellationToken cancellationToken)
@@ -167,10 +188,8 @@ namespace ToonTown_Rewritten_Bot.Services
                 _ => throw new ArgumentException("Invalid bean type", nameof(beanType)),
             };
 
-            // Hide overlay so template capture prompts can show if needed
-            var (x, y) = await FindElementWithOverlayPause(location);
-            MoveCursor(x, y);
-            DoMouseClick();
+            var (x, y) = await FindPlantingButtonAsync(location, cancellationToken);
+            await ClickPlantingButtonAsync(x, y, cancellationToken);
             await Task.Delay(2000, cancellationToken);
         }
 
@@ -180,7 +199,9 @@ namespace ToonTown_Rewritten_Bot.Services
                 return;
 
             // Use image recognition to find button (will prompt for template capture if needed)
+            FocusTTRWindow();
             var (x, y) = await CoordinatesManager.GetCoordsWithImageRecAsync(GardeningCoordinatesEnum.WateringCanButton);
+            FocusTTRWindow();
 
             for (int i = 0; i < waterPlantCount; i++)
             {
@@ -204,6 +225,7 @@ namespace ToonTown_Rewritten_Bot.Services
 
             // Use image recognition to find button (will prompt for template capture if needed)
             var (x, y) = await CoordinatesManager.GetCoordsWithImageRecAsync(GardeningCoordinatesEnum.RemovePlantButton);
+            FocusTTRWindow();
             CoreFunctionality.MoveCursor(x, y);
             CoreFunctionality.DoMouseClick();
 
@@ -217,6 +239,7 @@ namespace ToonTown_Rewritten_Bot.Services
         {
             // Use image recognition to find button (will prompt for template capture if needed)
             var (x, y) = await CoordinatesManager.GetCoordsWithImageRecAsync(GardeningCoordinatesEnum.BlueYesButton);
+            FocusTTRWindow();
             CoreFunctionality.MoveCursor(x, y);
             CoreFunctionality.DoMouseClick();
             await Task.Delay(1000, cancellationToken);

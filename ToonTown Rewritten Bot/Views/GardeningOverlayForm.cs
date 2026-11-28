@@ -77,6 +77,8 @@ namespace ToonTown_Rewritten_Bot.Views
             InitializeOverlay();
         }
 
+        protected override bool ShowWithoutActivation => true;
+
         private void InitializeOverlay()
         {
             // Form settings for transparency

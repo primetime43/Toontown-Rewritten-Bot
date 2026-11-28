@@ -158,6 +158,7 @@ namespace ToonTown_Rewritten_Bot
             preferencesListBox.Items.Add($"  Bean Count: {(string.IsNullOrEmpty(prefs.FlowerBeanAmount) ? "(not set)" : prefs.FlowerBeanAmount)}");
             preferencesListBox.Items.Add($"  Selected Flower: {(string.IsNullOrEmpty(prefs.SelectedFlower) ? "(not set)" : prefs.SelectedFlower)}");
             preferencesListBox.Items.Add($"  Water Count: {prefs.WaterPlantCount}");
+            preferencesListBox.Items.Add($"  Planting Background Mode: {(prefs.PlantingBackgroundMode ? "Yes" : "No")}");
             preferencesListBox.Items.Add($"  Custom File: {(string.IsNullOrEmpty(prefs.CustomGardeningFile) ? "(not set)" : prefs.CustomGardeningFile)}");
 
             preferencesListBox.Items.Add("");

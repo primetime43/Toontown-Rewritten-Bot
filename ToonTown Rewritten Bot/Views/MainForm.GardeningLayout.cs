@@ -8,6 +8,7 @@ namespace ToonTown_Rewritten_Bot
     public partial class MainForm
     {
         private bool _gardeningTaskActive;
+        private readonly CheckBox plantingBackgroundModeCheckBox = new() { Name = "plantingBackgroundModeCheckBox", Text = "Background Mode", AutoSize = true };
         private Label gardeningSelectionHint, gardeningRoutineHint, gardeningShortcutsLabel;
 
         private void InitializeGardeningLayout()
@@ -63,9 +64,12 @@ namespace ToonTown_Rewritten_Bot
             flowerSelectors.Controls.Add(beanCountComboBox, 1, 0);
             flowerSelectors.Controls.Add(CreateHintLabel("Flower:"), 0, 1);
             flowerSelectors.Controls.Add(flowerComboBox, 1, 1);
+            toolTip1.SetToolTip(plantingBackgroundModeCheckBox, "Plant a single flower while Toontown is covered. Keep the game window open and restored.");
+            var backgroundModeHint = CreateHintLabel("The planting overlay is hidden in Background Mode.");
+            backgroundModeHint.MaximumSize = new Size(245, 0);
             left.Controls.Add(CreateSettingsSection("Plant a flower",
                 flowerSelectors,
-                gardeningSelectionHint, beanSequencePanel,
+                gardeningSelectionHint, beanSequencePanel, plantingBackgroundModeCheckBox, backgroundModeHint,
                 CreateControlRow(plantFlowerBtn)));
             var waterHelp = CreateHintLabel("Also used after planting. Set 0 to skip.");
             waterHelp.MaximumSize = new Size(245, 0);
@@ -125,6 +129,7 @@ namespace ToonTown_Rewritten_Bot
             beanCountComboBox.Enabled = idle;
             flowerComboBox.Enabled = idle && beanCountComboBox.SelectedIndex >= 0;
             plantFlowerBtn.Enabled = idle && flowerSelected;
+            plantingBackgroundModeCheckBox.Enabled = idle;
             waterPlantNumericUpDown.Enabled = idle;
             waterPlantBtn.Enabled = idle && waterPlantNumericUpDown.Value > 0;
             removePlantBtn.Enabled = idle;
